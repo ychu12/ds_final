@@ -43,7 +43,7 @@
     commentstyle=\color{black!60}\itshape,
     keywordstyle=\color{blue!60!black}\bfseries,
     stringstyle=\color{green!40!black},
-    captionpos=b,
+    captionpos=t,
     aboveskip=6pt,
     belowskip=6pt
 }
@@ -90,73 +90,74 @@
 
 \subsection{Motivation}
 
-Credit card fraud detection is a binary classification problem with
-extreme class imbalance. We use the ULB/Worldline credit card fraud
-dataset, which contains 284,807 transactions made by European
-cardholders over two days in September 2013. Only 492 transactions
-(about 0.173\%) are fraudulent \citep{dalpozzolo2015,mlg2018}.
+Credit card fraud detection is a binary classification problem in
+which fraudulent transactions represent a small proportion of the
+observations. This project uses the ULB/Worldline dataset of 284,807
+transactions made by European cardholders over two days in September
+2013, of which only 492 (approximately 0.173\%) are fraudulent
+\citep{dalpozzolo2015,mlg2018}.
 
 Each transaction contains 28 anonymized features obtained through
-principal component analysis (PCA), the transaction amount, and a
-time variable. We exclude time, leaving 29 numerical input features.
-The label indicates whether a transaction is legitimate ($y=0$)
-or fraudulent ($y=1$).
+principal component analysis (PCA), together with the transaction
+amount and a time variable. We exclude time and use the remaining
+29 numerical features to predict whether a transaction is legitimate
+($y=0$) or fraudulent ($y=1$).
 
-A classifier that predicts every transaction as legitimate would
-have about 99.83\% accuracy while detecting no fraud. We therefore
-report precision, recall, and F1 alongside accuracy. These measures
-help us compare missed fraud with false alerts.
+A classifier that labels every transaction as legitimate would
+achieve approximately 99.83\% accuracy without identifying any fraud.
+We therefore evaluate precision, recall, and F1 alongside accuracy
+to distinguish the model's ability to detect fraud from its tendency
+to generate false positive predictions.
 
-AdaBoost increases the weights of misclassified observations, so
-later weak learners focus more on transactions that earlier learners
-classified incorrectly \citep{freund1997,zhu2009}. Our question is:
-
-\begin{quote}
-    \textit{How does adaptive reweighting through AdaBoost
-    affect fraud detection and false alerts as the ensemble
-    grows from a single decision stump to 50 decision stumps
-    under extreme class imbalance?}
-\end{quote}
-
-We implement SAMME from scratch in NumPy using weighted decision
-stumps. We examine how the number of stumps affects fraud detection
-and compare our implementation with scikit-learn.
+AdaBoost increases the weights of misclassified observations,
+directing subsequent weak learners toward errors made in earlier
+rounds \citep{freund1997,zhu2009}. This project examines how AdaBoost's
+adaptive sample weighting affects fraud detection and false positive
+predictions as the ensemble grows from one to 50 decision stumps on
+a highly imbalanced dataset. We implement binary SAMME from scratch
+in NumPy and compare its predictions and numerical results with
+scikit-learn under identical training and test conditions.
 
 \subsection{Algorithm}
 
-AdaBoost (Adaptive Boosting) combines weak learners one at a time to
-build a stronger classifier \citep{freund1997}. We use SAMME
-(Stagewise Additive Modeling using a Multi-class Exponential loss),
-a discrete version of AdaBoost \citep{zhu2009}.
+AdaBoost (Adaptive Boosting) constructs an ensemble sequentially,
+combining weak learners into a classifier with a more flexible
+decision boundary \citep{freund1997,shalevshwartz2014}. Our
+implementation uses SAMME (Stagewise Additive Modeling using a
+Multi-class Exponential loss), a discrete variant of AdaBoost
+\citep{zhu2009}.
 
-Our weak learners are weighted decision stumps. A stump is a tree
-with one split: it compares one feature with a threshold. At each
-round, we select the split with the lowest weighted Gini impurity.
-Each leaf predicts its weighted majority class.
+The weak learners are weighted decision stumps, each consisting of
+a single split that compares one feature with a threshold. At each
+round, the algorithm selects the split with the lowest weighted
+Gini impurity and assigns each leaf its weighted majority class.
 
-Training begins with equal sample weights. After fitting a stump,
-we calculate its weighted classification error, increase the weights
-of its mistakes, and normalize the sample weights to sum to one.
+Training begins with uniform sample weights, which are updated
+after each stump is fitted and its weighted classification error
+is calculated. The update increases the weights of misclassified
+observations and normalizes the resulting weights to sum to one.
 
-Each stump also receives a voting weight based on its error and the
-learning rate. Stumps with lower errors receive greater voting
-weights. The ensemble predicts the class with the greatest total
-voting weight.
+Each accepted stump receives a voting weight determined by its
+error and the learning rate, with lower errors generally producing
+larger voting weights. The ensemble then predicts the class with
+the greatest total voting weight; the special handling of a perfect
+stump is described under the stopping criteria.
 
-SAMME supports multiple classes, but our implementation uses only
-legitimate and fraudulent transactions. For two classes, its voting
-weights are twice those in the usual signed-label AdaBoost formula.
-The normalized sample-weight updates and class predictions are the
-same when the same tie rule is used \citep{zhu2009}.
+Although SAMME supports multiple classes, this implementation is
+restricted to legitimate and fraudulent transactions. In the binary
+case, SAMME's voting weights are twice those in the usual
+signed-label AdaBoost formula, while the normalized sample-weight
+updates and class predictions remain equivalent when the same
+tie rule is used \citep{zhu2009}.
 
 \subsubsection{Representation}
 
 \textbf{Input and output spaces}
 
 Each transaction is represented by a vector $\mathbf{x}$ containing
-the 28 PCA-transformed features and the transaction amount. The label
-$y$ indicates a legitimate transaction ($y=0$) or fraud ($y=1$).
-The input and output spaces are
+the 28 PCA-transformed features and the transaction amount, with
+label $y$ indicating a legitimate transaction ($y=0$) or fraud
+($y=1$). The corresponding input and output spaces are
 \[
     \mathcal{X} = \mathbb{R}^{29},
     \qquad
@@ -166,9 +167,8 @@ The input and output spaces are
 \textbf{Weak learner and base hypothesis class}
 
 At round $t$, a decision stump
-$h_t \colon \mathcal{X} \to \mathcal{Y}$
-compares feature $x_{j_t}$ with a threshold $\theta_t$.
-Its prediction is
+$h_t \colon \mathcal{X} \to \mathcal{Y}$ compares feature $x_{j_t}$
+with threshold $\theta_t$ and assigns a prediction according to
 
 \begin{equation}\label{eq:stump}
     h_t(\mathbf{x}) =
@@ -179,8 +179,8 @@ Its prediction is
 \end{equation}
 
 The left and right leaf labels, $c_{L,t}$ and $c_{R,t}$,
-are the weighted majority classes of the training observations
-in each leaf. A tie in class weights gives label $0$.
+correspond to the weighted majority classes of the training
+observations in each leaf, with ties assigned to class $0$.
 
 Varying the feature, threshold, and leaf labels gives the base
 hypothesis class
@@ -196,21 +196,20 @@ hypothesis class
     \right\}.
 \end{equation}
 
-This class includes constant predictions when $c_L=c_R$.
-If no valid split exists, our implementation predicts the
-weighted majority class of the entire training set.
+This hypothesis class includes constant predictions when $c_L=c_R$;
+if no valid split exists, the implementation returns the weighted
+majority class of the entire training set.
 
 \textbf{Ensemble hypothesis class}
 
-Let $T$ be the number of stumps retained by AdaBoost.
-Sample weights determine how much each training observation
-contributes to fitting a stump. Voting weights $w_t$ determine
-how much each fitted stump contributes to the ensemble
-prediction.
+Let $T$ denote the number of stumps retained by AdaBoost. Sample
+weights determine each observation's contribution to fitting a
+stump, whereas voting weights $w_t$ determine each fitted stump's
+contribution to the ensemble prediction.
 
-For a transaction $\mathbf{x}$, let $V_k(\mathbf{x})$ denote
-the total voting weight assigned to class $k$.
-The SAMME voting rule \citep{zhu2009} is
+For a transaction $\mathbf{x}$, let $V_k(\mathbf{x})$ denote the
+total voting weight assigned to class $k$, so that the SAMME
+prediction follows the voting rule \citep{zhu2009}
 
 \begin{equation}\label{eq:ens}
     \begin{aligned}
@@ -223,9 +222,9 @@ The SAMME voting rule \citep{zhu2009} is
     \end{aligned}
 \end{equation}
 
-The indicator equals one when stump $t$ predicts class $k$
-and zero otherwise. Our implementation assigns tied votes
-to class $0$.
+The indicator equals one when stump $t$ predicts class $k$ and
+zero otherwise, and the implementation resolves equal vote totals
+in favor of class $0$.
 
 Let $\mathbf{h}=(h_1,\ldots,h_T)$ and
 $\mathbf{w}=(w_1,\ldots,w_T)$. Requiring nonnegative voting
@@ -261,9 +260,8 @@ difference between the two vote totals.
               {V_1(\mathbf{x})+V_0(\mathbf{x})}.
 \end{equation}
 
-The factor of two scales the score to $[-2,2]$ for comparison
-with scikit-learn. It preserves the sign of the score, so the
-prediction rule remains
+The factor of two places the score on scikit-learn's $[-2,2]$
+scale without changing its sign, preserving the prediction rule
 
 \begin{equation}\label{eq:prediction}
     \hat{y} = F_{\mathbf{h},\mathbf{w}}(\mathbf{x}) =
@@ -273,23 +271,38 @@ prediction rule remains
     \end{cases}
 \end{equation}
 
-For example, if the stumps assign three units of voting weight
-to fraud and one to the legitimate class, the score is $+1$.
-Unanimous support for fraud gives a score of $+2$. Both cases
-produce the same label, which illustrates why we compare decision
-scores as well as predicted labels when validating our
-implementation.
+For example, assigning three units of voting weight to fraud and
+one to the legitimate class produces a score of $+1$, while
+unanimous support for fraud produces a score of $+2$. Both cases
+yield the same predicted label despite their different scores,
+which motivates comparing decision scores as well as labels when
+validating the implementation.
 
 \subsubsection{Loss}
 
-We use three related loss quantities. The ensemble is evaluated with the empirical zero-one loss over $m$ transactions,
+The implementation distinguishes the prediction error, the criterion
+used to select a stump, and the boosting objective. We evaluate the
+ensemble using empirical zero-one loss over $m$ transactions,
 
 \begin{equation}\label{eq:loss01}
     L_{0\text{-}1}(F) = \frac{1}{m}\sum_{i=1}^{m}
     \mathbf{1}\!\left[F_{\mathbf{h},\mathbf{w}}(\mathbf{x}_i)\neq y_i\right],
 \end{equation}
 
-which is the fraction of misclassified transactions and is what the \texttt{loss} method of our implementation returns. Each weak learner is evaluated with the weighted zero-one loss $\epsilon_t$ of Equation~\eqref{eq:eps}, so that errors on heavily weighted transactions count more. Each stump is constructed by minimizing the weighted Gini impurity of Equation~\eqref{eq:best_split}, which is used only to choose the split. Boosting as a whole can be viewed as minimizing the exponential loss of Equation~\eqref{eq:exp_loss} \citep{friedman2000,zhu2009}. Because only 0.17\% of the transactions are fraudulent, we report the zero-one loss together with precision, recall and the F1 score, which separate missed fraud from false alerts.
+which measures the fraction of misclassified transactions and is
+returned by the ensemble's \texttt{loss} method. Each weak learner
+is evaluated using the weighted zero-one loss $\epsilon_t$ in
+Equation~\eqref{eq:eps}, giving greater influence to errors on
+observations with larger sample weights.
+
+Weighted Gini impurity, defined in Equation~\eqref{eq:best_split},
+serves as the criterion for selecting each stump's split. The
+boosting procedure can be interpreted through the exponential loss
+in Equation~\eqref{eq:exp_loss} \citep{friedman2000,zhu2009}, with
+the distinction between these objectives explained below. Because
+fraud accounts for only 0.17\% of transactions, we report prediction
+error alongside precision, recall, and F1 to assess minority-class
+performance.
 
 \subsubsection{Optimizer}
 
@@ -307,10 +320,11 @@ This follows because $I_{it}=\tfrac{1}{2}(1-\tilde{y}_i\tilde{h}_t(\mathbf{x}_i)
 so the update in Equation~\eqref{eq:Dupd} gives
 $f_t = f_{t-1} + \tfrac{1}{2}w_t\tilde{h}_t$.
 
-Our code chooses a stump by minimizing weighted Gini impurity
-(Equation~\eqref{eq:best_split}), following scikit-learn. The
-exponential-loss derivation would instead choose the stump with the
-lowest weighted error $\epsilon_t$. The stump's weighted error
+Following scikit-learn, our implementation selects each stump by
+minimizing weighted Gini impurity
+(Equation~\eqref{eq:best_split}), whereas the exponential-loss
+derivation selects the stump with the lowest weighted error
+$\epsilon_t$. Once a stump has been selected, its weighted error
 determines its voting weight through Equation~\eqref{eq:w_binary}.
 
 \begin{equation}\label{eq:exp_loss}
@@ -336,9 +350,9 @@ $0.173\%$ of the initial training weight in each stratified
 split.
 
 At round $t$, we select the valid split that minimizes weighted
-Gini impurity using Equation~\eqref{eq:best_split}. Each leaf
-predicts its weighted majority class. We then compute the
-stump's weighted error $\epsilon_t$ using
+Gini impurity according to Equation~\eqref{eq:best_split} and
+assign each leaf its weighted majority class. The resulting
+stump's weighted error $\epsilon_t$ is then calculated using
 Equation~\eqref{eq:eps}.
 
 \begin{equation}\label{eq:best_split}
@@ -382,9 +396,9 @@ Our binary classifier has $K=2$, so $\ln(K-1)=0$ and
     \qquad 0<\epsilon_t<\frac{1}{2}.
 \end{equation}
 
-We use $\eta=1$ throughout. The voting weight, stored as
-\texttt{alpha} in the code, decreases toward zero as the
-weighted error approaches $0.5$ from below.
+We use $\eta=1$ for the credit card experiments, so the voting
+weight, stored as \texttt{alpha} in the code, decreases toward
+zero as the weighted error approaches $0.5$ from below.
 
 \textbf{Sample weight update}
 
@@ -409,27 +423,27 @@ where the normalization constant is
 
 When the sample weights sum to one,
 $Z_t=(1-\epsilon_t)+\epsilon_t e^{w_t}$.
-For example, if $\epsilon_t=0.2$, then $w_t=\ln 4$.
-Before normalization, the total weight of misclassified
-transactions rises from $0.2$ to $0.8$, while the weight of
-correctly classified transactions remains $0.8$. After
-normalization, each group carries half of the total weight.
+For example, $\epsilon_t=0.2$ gives $w_t=\ln 4$, increasing the
+total weight of misclassified transactions from $0.2$ to $0.8$
+before normalization while leaving the correctly classified group
+at $0.8$. Normalization then assigns half of the total weight to
+each group.
 
 This equal division holds for every binary update with
 $\eta=1$ and $0<\epsilon_t<0.5$, since
 $\epsilon_t e^{w_t}=1-\epsilon_t$.
 
-Both missed fraud and false alerts can contribute to this
-group. The update therefore gives half the weight to the
-current stump's errors, with no fixed share reserved for
-fraud.
+Because the misclassified group may include both missed fraud
+and false positive predictions, this equal division concerns the
+current stump's errors rather than the two classes. The update
+therefore reserves no fixed share of the total weight for fraud.
 
-For numerical stability, the code applies a lower bound of
-\texttt{np.finfo(float).eps} to each weight before fitting
-a stump. To compute $\epsilon_t$, it divides the total weight
-of misclassified observations by the sum of all weights after
-clipping. The code adds $w_t I_{it}$ to the log of each
-weight, then exponentiates and normalizes.
+To maintain numerical stability, the implementation applies a lower
+bound of machine epsilon to each sample weight before fitting a stump.
+It then calculates $\epsilon_t$ by dividing the total weight of
+misclassified observations by the sum of all weights after clipping.
+The update is computed by adding $w_t I_{it}$ to each log weight,
+followed by exponentiation and normalization.
 
 \textbf{Stopping criteria}
 
@@ -441,24 +455,26 @@ evaluating Equation~\eqref{eq:w_binary}.
 \begin{itemize}[leftmargin=*, itemsep=2pt]
 
     \item \textbf{Zero weighted error.}
-    If $\epsilon_t=0$, the implementation adds the perfect stump with weight $1$ and stops. Earlier stumps are kept. 
+    If $\epsilon_t=0$, the implementation retains the earlier stumps,
+    adds the perfect stump with weight $1$, and stops training.
 
     \item \textbf{Weighted error of at least $0.5$.}
-    If $\epsilon_t\geq 0.5$, the implementation rejects the
-    current stump and stops. It raises a \texttt{ValueError}
-    if no earlier stump was accepted.
+    If $\epsilon_t\geq 0.5$, the implementation rejects the current
+    stump and stops, raising a \texttt{ValueError} if no earlier
+    stump was accepted.
 
 \end{itemize}
 
-All five runs retained 50 stumps each. In each run, we
-combined the stumps using the voting rule in
+All five credit card experiments retained 50 stumps, whose
+predictions were combined using the voting rule in
 Equation~\eqref{eq:ens}.
 
 \subsection{Pseudocode}
 
-The first block shows how running totals find a stump's split.
-The NumPy code computes those totals for all cuts of one feature
-at once, using \texttt{cumsum}.
+The following pseudocode describes stump selection using running
+class-weight totals. The NumPy implementation calculates these
+totals for all candidate cuts within one feature simultaneously
+using \texttt{cumsum}.
 
 \begin{lstlisting}[style=pseudo, label={alg:gini}, caption={Stump search with running totals}]
 start with the weighted majority class as a constant prediction
@@ -484,12 +500,13 @@ find the cut with the lowest score
 put the threshold halfway between its two adjacent values
 \end{lstlisting}
 
-The code loops over features. It does not build a grid containing
-all features and cutoffs together. Each leaf predicts its weighted
-majority class. The left leaf contains values at or below the
-threshold; the right leaf contains larger values. For example,
-the midpoint between \texttt{V14} values of $-3.2$ and $-3.0$
-is $-3.1$.
+The implementation iterates over features and evaluates each
+feature's candidate cuts using vectorized NumPy operations. For a
+selected split, the left leaf contains values at or below the
+threshold and the right leaf contains larger values, with each leaf
+predicting its weighted majority class. Thresholds are calculated
+as midpoints between eligible adjacent values; for example, adjacent
+\texttt{V14} values of $-3.2$ and $-3.0$ produce a threshold of $-3.1$.
 
 \begin{lstlisting}[style=pseudo, label={alg:samme}, caption={Boosting weights and voting}]
 start with equal sample weights
@@ -517,29 +534,34 @@ The voting weight follows Equation~\eqref{eq:w_binary}.
 
 \subsection{Advantages and disadvantages}
 
-AdaBoost combines simple learners and has few main settings:
-the number of rounds and the learning rate. Reweighting gives
-later learners more reason to correct earlier mistakes
-\citep{freund1997}. Each stump is a single threshold test,
-so its decision is easy to inspect.
+AdaBoost combines simple weak learners while requiring relatively
+few settings, primarily the number of boosting rounds and the
+learning rate. Adaptive weighting directs subsequent learners
+toward previously misclassified observations \citep{freund1997},
+and each stump remains interpretable as a single threshold rule.
+Decision trees generally do not require feature standardization,
+so we retain the original feature scales in our experiments.
 
-There are limits. Exponential loss gives large weights to hard
-or mislabeled observations, making the model sensitive to noise
-\citep{friedman2000}. Training is sequential because each round
-uses the previous round's weights. Class imbalance also remains
-important: high accuracy can hide missed fraud. If the first
-stump is no better than guessing, training cannot continue.
+The same emphasis on misclassified observations can make AdaBoost
+sensitive to label noise, since difficult or mislabeled examples
+may receive increasingly large weights \citep{friedman2000}.
+Training is sequential because each round depends on the preceding
+round's sample weights, and it cannot proceed if the first stump
+has weighted error of at least $0.5$. Severe class imbalance also
+limits the usefulness of accuracy alone, making precision and
+recall necessary for interpreting fraud detection performance.
 
-Sorting $p$ features for $m$ rows costs $O(pm\log m)$. Scanning
-the features for $T$ rounds costs $O(Tpm)$. The total training
-cost is $O(pm\log m+Tpm)$.
+Sorting $p$ features for $m$ observations requires $O(pm\log m)$
+time, while scanning the features across $T$ boosting rounds
+requires $O(Tpm)$. Reusing the sorted indices therefore gives a
+total training complexity of $O(pm\log m+Tpm)$.
 
 \section{Model}
 \label{sec:model}
 
-The two classes below are copied from the model cell in
+The implementation consists of two classes that use only Python
+and NumPy \citep{harris2020}, reproduced from the model cell in
 \path{src/AdaBoost_CreditCard_consolidation_final.ipynb}.
-They use only Python and NumPy \citep{harris2020}.
 
 In \texttt{WeightedDecisionStump}, the \texttt{fit} method finds the split with the lowest
 weighted Gini impurity. Its \texttt{predict} method applies that
@@ -547,17 +569,19 @@ split, and \texttt{loss} returns the weighted misclassification rate.
 If no valid split exists, the stump predicts the weighted majority
 class of the training set.
 
-\texttt{AdaBoostSAMME.fit} trains the stumps and updates sample
-weights. It stores the learners in \texttt{stumps} and their voting
-weights in \texttt{alphas}. The decision function combines these
-votes, \texttt{predict} returns class labels, and \texttt{loss}
-returns the fraction of wrong labels. The staged methods return
-scores or labels after each round. In both classes, \texttt{train}
-is an alias for \texttt{fit}.
+In \texttt{AdaBoostSAMME}, the \texttt{fit} method trains the stumps
+and updates the sample weights, storing the learners in
+\texttt{stumps} and their voting weights in \texttt{alphas}.
+The decision function combines the weighted votes, while
+\texttt{predict} returns class labels and \texttt{loss} measures
+the fraction of misclassified observations. The staged methods
+return scores or labels after each boosting round, and both classes
+provide \texttt{train} as an alias for \texttt{fit}.
 
-Inputs are converted to \texttt{float32} before boosting. Split
-thresholds use \texttt{float64}, and sample weights are clipped
-at machine epsilon before fitting each stump.
+The numerical implementation converts inputs to \texttt{float32}
+before boosting, calculates split thresholds in \texttt{float64},
+and clips sample weights at machine epsilon before fitting each
+stump.
 
 \begin{lstlisting}[caption={NumPy model code},label={lst:model}]
 import numpy as np
@@ -735,38 +759,64 @@ class AdaBoostSAMME:
 \subsection{Data and preprocessing}
 
 We used all 284,807 transactions in the ULB/Worldline dataset
-\citep{mlg2018}. We excluded \texttt{Time} and used \texttt{V1}
-through \texttt{V28} and \texttt{Amount} as the 29 predictors.
-The target was \texttt{Class}. All predictor values were finite.
-We applied no standardization.
+\citep{mlg2018}, with \texttt{V1} through \texttt{V28} and
+\texttt{Amount} as the 29 predictors and \texttt{Class} as the target.
+We excluded \texttt{Time}, confirmed that all predictor values were
+finite, and retained the original feature scales.
 
-We retained the 1,081 duplicate rows to compare both implementations
-on the full dataset. Across the five stratified 80/20 splits,
-between 308 and 347 test rows per split had an identical full row
-in the training set. Between zero and eight of these rows were
-fraudulent. Both implementations used the same partitions, but
-this overlap may make performance on unseen transactions appear
-better than it is.
+The 1,081 duplicate rows were retained so that both implementations
+could be compared on the full dataset. Across the five stratified
+80/20 splits, between 308 and 347 test rows per split had an identical
+full row in the training set, including between zero and eight fraud
+cases. Although both implementations used the same partitions, this
+overlap may overestimate performance on previously unseen transactions.
 
 Before fitting the stumps, we converted the predictors from
-\texttt{float64} to \texttt{float32} to match the input precision
-of scikit-learn's decision trees \citep{sklearntree}. We computed
-split thresholds in \texttt{float64}. The conversion changed the
-numerical representation of every value in \texttt{V1} through
-\texttt{V28} and 70.88\% of \texttt{Amount} values.
+\texttt{float64} to \texttt{float32} to match the input precision of
+scikit-learn's decision trees \citep{sklearntree}, while computing split
+thresholds in \texttt{float64}. This conversion changed the numerical
+representation of every value in \texttt{V1} through \texttt{V28} and
+70.88\% of \texttt{Amount} values. These percentages describe the
+frequency of rounding, rather than the magnitude of the changes or
+their effect on predictions.
 
-These percentages measure how often rounding occurred. They
-do not measure the size of the changes or how often predictions
-changed.
+The following notebook cells import the comparison tools, define the
+experiment settings, and load the dataset. The relative data path
+assumes execution from the \texttt{src} directory.
+
+\begin{lstlisting}[caption={Experiment setup and data loading},label={lst:setup}]
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.ensemble import AdaBoostClassifier
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
+
+SEEDS = [40, 41, 42, 43, 44]
+N_ESTIMATORS = 50
+LEARNING_RATE = 1.0
+
+df = pd.read_csv("../data/creditcard.csv")
+
+# drop time keep v1 through v28 and amount
+features = [f"V{i}" for i in range(1, 29)] + ["Amount"]
+X = df[features].to_numpy(dtype=float)
+y = df["Class"].to_numpy(dtype=int)
+
+# duplicate rows are kept on purpose
+print(f"{len(y):,} transactions, {X.shape[1]} features, {y.sum()} fraud ({y.mean():.4%})")
+\end{lstlisting}
 
 \subsection{Unit tests}
 
-The notebook has 36 checks, and all pass. Small datasets give
-us known answers for thresholds, predictions, and losses. They
-also let us test constant features, nearly equal values, early
-stopping, and a learner that is no better than guessing. Each
-method has at least two checks, with comments stating what the
-test covers.
+The notebook contains 36 checks, all of which pass, with at least two
+checks covering each model method. Small datasets provide known
+thresholds, predictions, and losses against which the implementation
+can be tested. They also allow us to examine constant features, nearly
+equal values, early stopping, and a learner whose weighted error is no
+better than chance. Comments identify the behavior or edge case
+covered by each check.
 
 \begin{table}[htbp]
 \centering
@@ -788,9 +838,10 @@ Comparison with scikit-learn & 5 & Labels, voting weights, scores and staged out
 \label{tab:tests}
 \end{table}
 
-For the small random comparison, both models fit and predict the
-same 300 observations. This checks implementation agreement.
-Fraud detection is evaluated separately on held-out transactions.
+In the random-data comparison, both models are fitted and evaluated on
+the same 300 observations to test agreement between implementations.
+Fraud detection performance is evaluated separately on held-out
+transactions from the public dataset.
 
 \begin{lstlisting}[caption={Notebook test cell},label={lst:tests}]
 def check(name, passed):
@@ -895,15 +946,15 @@ print("all tests passed")
 
 \subsection{Comparison with scikit-learn}
 
-Both models use the same stratified 80/20 splits, with seeds
-40 to 44. Each model uses 50 rounds and learning rate 1.0.
-The NumPy model uses our weighted decision stump. The reference
-uses \texttt{AdaBoostClassifier} with a depth-one
+Both models use the same stratified 80/20 splits, with seeds 40 to 44,
+50 boosting rounds, and a learning rate of 1.0. The NumPy implementation
+uses our weighted decision stump, while the reference combines
+\texttt{AdaBoostClassifier} with a depth-one
 \texttt{DecisionTreeClassifier} \citep{pedregosa2011}.
 
-The run used Python 3.12.11, NumPy 2.3.5, pandas 2.2.3,
-scikit-learn 1.8.0, and Matplotlib 3.10.8. The versions are
-listed in \texttt{environment.yml}.
+The experiments used Python 3.12.11, NumPy 2.3.5, pandas 2.2.3,
+scikit-learn 1.8.0, and Matplotlib 3.10.8; these versions are recorded
+in \texttt{environment.yml} to support reproducibility.
 
 \begin{lstlisting}[caption={Training both models},label={lst:train}]
 splits, models, refs = {}, {}, {}
@@ -921,9 +972,9 @@ for seed in SEEDS:
     print(f"seed {seed}: {len(models[seed].stumps)} stumps trained")
 \end{lstlisting}
 
-The comparison checks training and test labels exactly. Scores
-and learner weights use zero relative tolerance and an absolute
-tolerance of $10^{-12}$.
+The comparison requires exact agreement in training and test labels,
+while scores and learner weights are checked with zero relative
+tolerance and an absolute tolerance of $10^{-12}$.
 
 \begin{lstlisting}[caption={Checking agreement and calculating test metrics},label={lst:compare}]
 rows = []
@@ -968,8 +1019,12 @@ scikit-learn & 0.9991 $\pm$ 0.0001 & 0.7708 $\pm$ 0.0398 & 0.7102 $\pm$ 0.0523 &
 \label{tab:metrics}
 \end{table}
 
-The two models agree on every test prediction for every seed (agreement $= 1.0$), so Table~\ref{tab:metrics} shows identical numbers. Accuracy is high mainly because most transactions are legitimate. Precision of 0.77 and recall of 0.71 mean that about 29\% of frauds are missed.
-
+The two models produce identical test predictions for every seed
+(agreement $=1.0$), resulting in the identical metrics reported in
+Table~\ref{tab:metrics}. The high accuracy largely reflects the
+predominance of legitimate transactions: recall of approximately 0.71
+indicates that about 29\% of fraud cases remain undetected, while
+precision is approximately 0.77.
 
 \begin{figure}[htbp]
 \centering
@@ -980,7 +1035,11 @@ The two models agree on every test prediction for every seed (agreement $= 1.0$)
 
 \subsection{Numerical reproduction}
 
-Matching labels alone does not show whether the calculations agree, so we also compare scores and learner weights. The largest gaps found by the notebook are in Table~\ref{tab:gaps}, and Table~\ref{tab:exact} summarizes which quantities match exactly and which agree to floating-point precision.
+Agreement in predicted labels does not establish agreement in the
+underlying calculations, so we also compare decision scores and learner
+weights. Table~\ref{tab:gaps} reports the largest numerical differences
+found by the notebook, and Table~\ref{tab:exact} distinguishes exact
+agreement from agreement within floating-point tolerance.
 
 \begin{table}[h]
 \centering
@@ -1015,8 +1074,9 @@ Prediction agreement & 100\% for every seed \\
 \label{tab:exact}
 \end{table}
 
-These are small floating-point rounding differences. The labels match exactly, while the scores and weights are not bit-for-bit identical. All differences are below the stated tolerance of $10^{-12}$.
-
+The remaining differences are consistent with floating-point rounding:
+labels match exactly, while scores and learner weights differ by small
+amounts below the specified absolute tolerance of $10^{-12}$.
 
 \begin{figure}[htbp]
 \centering
@@ -1032,66 +1092,69 @@ These are small floating-point rounding differences. The labels match exactly, w
 \label{fig:stumps}
 \end{figure}
 
-\subsection{Lessons from matching scikit-learn}
+\subsection{Numerical implementation considerations}
 
-Matching the formulas was not enough. We also had to match feature
-precision, split thresholds, and floating-point arithmetic. An early
-version matched scikit-learn for 25 rounds, then chose a different
-threshold on the same feature in round 26 of seed 40:
-$-0.58943981$ instead of $-0.58944082$. One training row, with weight
-$8.0\times10^{-7}$, lay between the thresholds.
+Reproducing scikit-learn's results required agreement in feature
+precision, split thresholds, and floating-point operations, in addition
+to the mathematical formulas. An early implementation matched the
+reference for 25 rounds but selected a different threshold on the same
+feature in round 26 of seed 40: $-0.58943981$ instead of $-0.58944082$.
+A single training observation, with weight $8.0\times10^{-7}$, fell
+between these thresholds.
 
-Our cut had the lower weighted Gini impurity, $0.47316998$ compared
-with $0.47317036$, but the adjacent \texttt{float32} values were only
-$1.19\times10^{-7}$ apart. scikit-learn adds $10^{-7}$ to the lower
-value in \texttt{float32} arithmetic. Rounding makes this equal to
-the upper value, so scikit-learn skips the cut.
+Our proposed split had lower weighted Gini impurity, $0.47316998$
+compared with $0.47317036$, but the adjacent \texttt{float32} values
+were only $1.19\times10^{-7}$ apart. When scikit-learn adds $10^{-7}$
+to the lower value in \texttt{float32} arithmetic, rounding produces
+the upper value, causing the candidate split to be excluded.
 
-That one row changed the weighted error. Learner weights differed
-by about $3\times10^{-6}$ from round 26 onward, even though the final
-predicted labels still agreed. Adding the same minimum-gap rule
-removed the mismatch. This is why we compare scores and learner
-weights as well as labels.
+The different classification of this observation changed the weighted
+error, producing learner-weight differences of approximately
+$3\times10^{-6}$ from round 26 onward despite identical final labels.
+Applying the same minimum-gap rule removed the discrepancy, demonstrating
+why validation must consider learner weights and decision scores as
+well as predicted labels.
 
 \subsection{Class weight redistribution}
 
-Fraud starts with about 0.17\% of the total sample weight.
-After 50 rounds, its share is between 44.0\% and 50.0\%
-across the five runs. The share changes from round to round;
-it does not stay fixed at one half. More weight is placed on
-fraud during training, but the update responds to mistakes,
-not directly to class membership.
+Fraudulent transactions initially receive approximately 0.17\% of the
+total sample weight, increasing to between 44.0\% and 50.0\% after
+50 rounds across the five runs. This proportion varies during training
+because AdaBoost adjusts weights according to classification errors,
+without assigning a fixed weight share to either class.
 
 \section{Conclusion and future work}
 
-Across five stratified training and test splits, the 50-stump
-ensemble detected one more fraudulent transaction and produced
-1.6 fewer false alerts per test set on average than the first stump.
-Mean recall rose from 70.00\% to 71.02\%, and mean precision rose
-from 75.33\% to 77.08\%.
+Across five stratified training and test splits, the 50-stump ensemble
+detected one additional fraudulent transaction and produced 1.6 fewer
+false alerts per test set, on average, than the first stump. Mean
+recall increased from 70.00\% to 71.02\%, while mean precision
+increased from 75.33\% to 77.08\%.
 
-Recall improved on two splits, stayed the same on two, and declined
-on one. Each test set contained 98 fraud cases, so one additional
-detection changed recall by about 1.02 percentage points.
+These improvements varied across splits: recall increased on two,
+remained unchanged on two, and declined on one. Each test set contained
+98 fraud cases, so a single additional detection changed recall by
+approximately 1.02 percentage points. Duplicate transactions shared
+between the training and test sets may also have produced more
+favorable results than would be obtained on previously unseen data.
 
-Our NumPy implementation and scikit-learn produced identical final
-labels on all five splits. The largest difference between their
-final decision scores was $2.78\times10^{-15}$.
+The NumPy implementation and scikit-learn produced identical final
+labels on all five splits, with a maximum difference of
+$2.78\times10^{-15}$ between their final decision scores. This agreement
+supports the numerical correctness of the implementation under the
+settings evaluated.
 
-Some test transactions had identical copies in training. This may
-have made the reported performance better than it would be on new
-transactions.
+Future work could compare decision stumps with weighted depth-two CART
+trees, which can apply different feature thresholds within the groups
+created by the first split. For example, a tree could first split on
+\texttt{V14}, then divide one resulting group by \texttt{Amount}.
 
-A next step is to compare stumps with weighted depth-two CART trees.
-A depth-two tree can use a different rule on each side of its first
-split. For example, it could first split on \texttt{V14}, then split
-one group by \texttt{Amount}.
-
-For that comparison, we would keep duplicate rows together and use
-the same splits and boosting settings for both models. We would
-choose decision thresholds on a validation set under the same limit
-on false alerts. On a separate test set, we would compare detected
-fraud, false alerts, and precision versus recall curves.
+Such a comparison would keep duplicate rows within the same partition
+and use identical data splits and boosting settings for both models.
+Decision thresholds would be selected on a validation set under the
+same limit on false alerts, followed by evaluation on a separate test
+set using detected fraud, false alerts, and precision versus recall
+curves.
 
 \begin{thebibliography}{99}
 
@@ -1115,6 +1178,9 @@ Pedregosa, F., Varoquaux, G., Gramfort, A. et al. (2011) `Scikit-learn: machine 
 
 \bibitem[scikit-learn developers(2026)]{sklearntree}
 scikit-learn developers (2026) \textit{Decision trees}. Available at: \url{https://scikit-learn.org/stable/modules/tree.html} (Accessed: 6 December 2026).
+
+\bibitem[Shalev-Shwartz and Ben-David(2014)]{shalevshwartz2014}
+Shalev-Shwartz, S. and Ben-David, S. (2014) \textit{Understanding machine learning: from theory to algorithms}. Cambridge: Cambridge University Press.
 
 \bibitem[Zhu et~al.(2009)]{zhu2009}
 Zhu, J., Zou, H., Rosset, S. and Hastie, T. (2009) `Multi-class AdaBoost', \textit{Statistics and Its Interface}, 2(3), pp.~349--360. Available at: \url{https://doi.org/10.4310/SII.2009.v2.n3.a8}.
